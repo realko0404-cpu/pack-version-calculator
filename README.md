@@ -1,1 +1,28 @@
-# pack-version-calculator
+# Pack version calculator
+
+Pick the Minecraft: Java Edition versions you want to support and get a valid `pack.mcmeta` for your data pack or resource pack. It works out `pack_format`, `supported_formats`, `min_format` and `max_format` for you, and warns you about version-specific pitfalls.
+
+It is a single `index.html` with no build step: download it and open it in a browser. English and Korean are included.
+
+## Development
+
+- `python3 fetch_formats.py` updates the version list from Mojang's official server files.
+- `node test.mjs` checks the rules.
+
+## What has been checked (2026-12-23)
+
+- All 2,550 version combinations from 1.14 to 26.4.1 were run through the validation code in Minecraft 26.4.1. Every combination that includes 1.21.9 or newer passed.
+- Eight sample data packs were loaded in 1.21.8, 1.21.11 and 26.4.1, and each one loaded in every version it claims to support.
+- Resource packs have not been tried in the game client yet.
+
+Found a mistake or a missing version? Please open an issue.
+
+This project is built with help from [Claude Code](https://claude.com/claude-code).
+
+## 한국어
+
+지원할 마인크래프트 자바 에디션 버전을 고르면 데이터팩이나 리소스팩의 `pack.mcmeta`를 만들어 주는 도구입니다. `index.html`을 내려받아 브라우저로 열면 됩니다. 틀린 점이나 빠진 버전이 있으면 이슈로 알려주세요.
+
+## License
+
+[MIT](LICENSE). Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.

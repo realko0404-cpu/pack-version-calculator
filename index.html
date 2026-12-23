@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>팩 버전 계산기</title>
+<meta name="description" content="Pick Minecraft Java Edition versions and get a valid pack.mcmeta for data packs and resource packs. 마인크래프트 pack.mcmeta 생성기.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.40.2/dist/galmuri.css">
+<style>
+:root{color-scheme:light dark;
+--grass:light-dark(#3f7a24,#1f4a1a);--dirt:light-dark(#7a5236,#2b1d14);--dirt2:light-dark(#6a462d,#231710);
+--on:#fff;--soft:light-dark(#f3e3d3,#d9c6b4);
+--ui:light-dark(#d0d0d0,#3a3a3a);--ink:light-dark(#1d1d1d,#f2f2f2);--hi:light-dark(#fff,#5c5c5c);--lo:light-dark(#6f6f6f,#1a1a1a);
+--slot:light-dark(#fff,#242424);--code:#17120e;--gold:#ffd23f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--dirt);color:var(--on);font:16px/1.6 "Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;overflow-x:clip;word-break:keep-all}
+h1,h2,.num,button,legend{font-family:Galmuri11,"Noto Sans KR","Apple SD Gothic Neo",sans-serif}
+header{background:var(--grass);padding:28px max(5vw,16px) 20px}
+header>*,main,footer{max-width:1080px;margin-inline:auto}
+h1{font-size:clamp(32px,7vw,46px);line-height:1.1;margin:0 auto 8px}
+header p{margin:0 auto;max-width:1080px}
+.top{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between;margin-bottom:8px}.top h1{margin:0}
+.lang{display:flex}.lang button{font-size:14px;min-width:76px}.lang [aria-pressed=true]{background:var(--gold);color:#1d1d1d;border-color:#8a6a00 #fff0b0 #fff0b0 #8a6a00}
+.ui,main{word-break:normal;overflow-wrap:break-word}:lang(ko) .ui,:lang(ko) main{word-break:keep-all}
+footer p{margin:0 0 4px}
+.edge{height:24px;background:
+ linear-gradient(90deg,var(--grass) 0 24px,#0000 0 40px,var(--grass) 0 72px,#0000 0 88px,var(--grass) 0) 0 0/112px 8px repeat-x,
+ linear-gradient(90deg,var(--grass) 0 16px,#0000 0 48px,var(--grass) 0 64px,#0000 0 96px,var(--grass) 0) 0 8px/112px 8px repeat-x,
+ linear-gradient(90deg,var(--grass) 0 8px,#0000 0 56px,var(--grass) 0 64px,#0000 0) 0 16px/112px 8px repeat-x}
+main{padding:16px max(5vw,16px) 40px;display:grid;gap:32px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:860px){main{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start}}
+.ui{background:var(--ui);color:var(--ink);padding:18px;border:4px solid;border-color:var(--hi) var(--lo) var(--lo) var(--hi);display:grid;gap:16px}
+fieldset{border:0;padding:0;margin:0;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg>div{display:grid}.seg input{position:absolute;opacity:0}
+.seg label,button{display:grid;place-items:center;min-height:44px;padding:6px 12px;cursor:pointer;background:var(--slot);color:var(--ink);border:3px solid;border-color:var(--hi) var(--lo) var(--lo) var(--hi);font-size:16px;text-align:center}
+.seg input:checked+label{background:var(--gold);color:#1d1d1d;border-color:#8a6a00 #fff0b0 #fff0b0 #8a6a00}
+.f label{display:block;font-weight:700;font-size:15px;margin-bottom:4px}
+select,input[type=text]{width:100%;min-height:46px;font:inherit;padding:6px 10px;background:var(--slot);color:var(--ink);border:3px solid;border-color:var(--lo) var(--hi) var(--hi) var(--lo);border-radius:0}
+.pre{display:flex;flex-wrap:wrap;gap:8px}.pre button{flex:1 1 30%;font-size:14px}
+:focus-visible,.seg input:focus-visible+label{outline:3px solid var(--gold);outline-offset:2px}
+.out{background:var(--code);color:#f5ead9;padding:14px;margin:0;overflow-x:auto;font:15px/1.6 ui-monospace,Menlo,Consolas,monospace;white-space:pre;tab-size:2}
+@media(max-width:480px){.out{font-size:13px;padding:12px 10px}.pre button{padding-inline:4px}}
+#copy{width:100%;background:var(--gold);color:#1d1d1d;border-color:#fff0b0 #8a6a00 #8a6a00 #fff0b0;font-size:17px;min-height:50px}
+#notes{margin:0;padding:0;list-style:none;display:grid;gap:8px;font-size:15px}
+#notes li{border:2px solid var(--lo);padding:8px 12px;background:var(--slot)}
+h2{font-size:22px;line-height:1.25;margin:0 0 4px}
+.hint{margin:0 0 12px;color:var(--soft);font-size:15px}
+#layers{display:grid;gap:3px}
+#layers button{grid-template-columns:4.6em minmax(0,1fr);place-items:center start;text-align:start;gap:10px;border:0;padding:6px 12px;color:#fff;background:var(--c);opacity:.62;font-size:15px}
+#layers button[aria-pressed=true]{opacity:1;box-shadow:inset 0 0 0 3px var(--gold)}
+#layers .num{font-size:20px}
+#layers span:last-child{font-family:"Noto Sans KR","Apple SD Gothic Neo",sans-serif;word-break:normal}
+footer{padding:0 max(5vw,16px) 40px;color:var(--soft);font-size:14px}
+</style>
+</head>
+<body>
+<header>
+<div class="top"><h1 data-t="title">팩 버전 계산기</h1>
+<div class="lang" role="group" aria-label="Language / 언어"><button type="button" id="l-ko" lang="ko">한국어</button><button type="button" id="l-en" lang="en">English</button></div></div>
+<p data-t="intro">지원할 마인크래프트 버전을 고르면 pack.mcmeta 파일을 만들어 드려요.</p>
+</header>
+<div class="edge"></div>
+<main>
+<section class="ui" data-a="panel" aria-label="설정과 결과">
+<fieldset class="seg" data-a="kind" aria-label="팩 종류">
+<div><input type="radio" name="kind" id="k-data" value="data" checked><label for="k-data" data-t="data">데이터팩</label></div>
+<div><input type="radio" name="kind" id="k-resource" value="resource"><label for="k-resource" data-t="resource">리소스팩</label></div>
+</fieldset>
+<fieldset>
+<div class="f"><label for="from" data-t="from">가장 낮은 버전</label><select id="from"></select></div>
+<div class="f"><label for="to" data-t="to">가장 높은 버전</label><select id="to"></select></div>
+</fieldset>
+<div class="pre" id="presets"></div>
+<div class="f"><label for="desc" data-t="desc">팩 설명</label><input type="text" id="desc" value="나의 첫 팩" maxlength="200" autocomplete="off"></div>
+<pre class="out" id="out" tabindex="0" aria-label="pack.mcmeta"></pre>
+<button id="copy" type="button" data-t="copy">복사하기</button>
+<ul id="notes" aria-live="polite"></ul>
+</section>
+<section>
+<h2 id="lh"></h2>
+<p class="hint" data-t="hint">층을 누르면 그 버전까지 범위가 넓어져요. 이미 고른 층을 누르면 그 층만 남아요.</p>
+<div id="layers"></div>
+</section>
+</main>
+<footer><p data-t="source">형식 번호는 Mojang 공식 서버 파일에서 가져왔어요(1.14 이후 정식 버전).</p>
+<p data-t="legal">공식 마인크래프트 제품이 아니며 Mojang이나 Microsoft와 관련이 없습니다.</p></footer>
+<script>
+{
+// DATA-START (fetch_formats.py가 채웁니다)
+const V=[
+{"id":"26.4.1","date":"2026-12-17","data":[129,0],"resource":[104,0]},
+{"id":"26.4","date":"2026-12-08","data":[129,0],"resource":[104,0]},
+{"id":"26.3","date":"2026-09-15","data":[121,0],"resource":[97,1]},
+{"id":"26.2","date":"2026-06-16","data":[107,1],"resource":[88,0]},
+{"id":"26.1.2","date":"2026-04-09","data":[101,1],"resource":[84,0]},
+{"id":"26.1.1","date":"2026-04-01","data":[101,1],"resource":[84,0]},
+{"id":"26.1","date":"2026-03-24","data":[101,1],"resource":[84,0]},
+{"id":"1.21.11","date":"2025-12-09","data":[94,1],"resource":[75,0]},
+{"id":"1.21.10","date":"2025-10-07","data":[88,0],"resource":[69,0]},
+{"id":"1.21.9","date":"2025-09-30","data":[88,0],"resource":[69,0]},
+{"id":"1.21.8","date":"2025-07-17","data":[81,0],"resource":[64,0]},
+{"id":"1.21.7","date":"2025-06-30","data":[81,0],"resource":[64,0]},
+{"id":"1.21.6","date":"2025-06-17","data":[80,0],"resource":[63,0]},
+{"id":"1.21.5","date":"2025-03-25","data":[71,0],"resource":[55,0]},
+{"id":"1.21.4","date":"2024-12-03","data":[61,0],"resource":[46,0]},
+{"id":"1.21.3","date":"2024-10-23","data":[57,0],"resource":[42,0]},
+{"id":"1.21.2","date":"2024-10-22","data":[57,0],"resource":[42,0]},
+{"id":"1.21.1","date":"2024-08-08","data":[48,0],"resource":[34,0]},
+{"id":"1.21","date":"2024-06-13","data":[48,0],"resource":[34,0]},
+{"id":"1.20.6","date":"2024-04-29","data":[41,0],"resource":[32,0]},
+{"id":"1.20.5","date":"2024-04-23","data":[41,0],"resource":[32,0]},
+{"id":"1.20.4","date":"2023-12-07","data":[26,0],"resource":[22,0]},
+{"id":"1.20.3","date":"2023-12-04","data":[26,0],"resource":[22,0]},
+{"id":"1.20.2","date":"2023-09-20","data":[18,0],"resource":[18,0]},
+{"id":"1.20.1","date":"2023-06-12","data":[15,0],"resource":[15,0]},
+{"id":"1.20","date":"2023-06-02","data":[15,0],"resource":[15,0]},
+{"id":"1.19.4","date":"2023-03-14","data":[12,0],"resource":[13,0]},
+{"id":"1.19.3","date":"2022-12-07","data":[10,0],"resource":[12,0]},
+{"id":"1.19.2","date":"2022-08-05","data":[10,0],"resource":[9,0]},
+{"id":"1.19.1","date":"2022-07-27","data":[10,0],"resource":[9,0]},
+{"id":"1.19","date":"2022-06-07","data":[10,0],"resource":[9,0]},
+{"id":"1.18.2","date":"2022-02-28","data":[9,0],"resource":[8,0]},
+{"id":"1.18.1","date":"2021-12-10","data":[8,0],"resource":[8,0]},
+{"id":"1.18","date":"2021-11-30","data":[8,0],"resource":[8,0]},
+{"id":"1.17.1","date":"2021-07-06","data":[7,0],"resource":[7,0]},
+{"id":"1.17","date":"2021-06-08","data":[7,0],"resource":[7,0]},
+{"id":"1.16.5","date":"2021-01-14","data":[6,0],"resource":[6,0]},
+{"id":"1.16.4","date":"2020-10-29","data":[6,0],"resource":[6,0]},
+{"id":"1.16.3","date":"2020-09-10","data":[6,0],"resource":[6,0]},
+{"id":"1.16.2","date":"2020-08-11","data":[6,0],"resource":[6,0]},
+{"id":"1.16.1","date":"2020-06-24","data":[5,0],"resource":[5,0]},
+{"id":"1.16","date":"2020-06-23","data":[5,0],"resource":[5,0]},
+{"id":"1.15.2","date":"2020-01-17","data":[5,0],"resource":[5,0]},
+{"id":"1.15.1","date":"2019-12-16","data":[5,0],"resource":[5,0]},
+{"id":"1.15","date":"2019-12-09","data":[5,0],"resource":[5,0]},
+{"id":"1.14.4","date":"2019-07-19","data":[4,0],"resource":[4,0]},
+{"id":"1.14.3","date":"2019-06-24","data":[4,0],"resource":[4,0]},
+{"id":"1.14.2","date":"2019-05-27","data":[4,0],"resource":[4,0]},
+{"id":"1.14.1","date":"2019-05-13","data":[4,0],"resource":[4,0]},
+{"id":"1.14","date":"2019-04-23","data":[4,0],"resource":[4,0]}
+];
+// DATA-END
+// LOGIC-START
+// 이 번호부터 게임이 min_format / max_format을 읽습니다 (1.21.9 개발 버전).
+const NEW={data:82,resource:65};
+// 이 번호부터 게임이 supported_formats를 읽습니다 (1.20.2).
+const RANGE=18;
+// 1.21.9 이상의 게임은 최저 번호가 이보다 작은 범위를 오류로 처리합니다.
+const FLOOR=15;
+const clamped=(kind,lo,hi)=>lo[kind][0]<FLOOR&&hi[kind][0]>=NEW[kind];
+function build(kind,lo,hi,description){
+  const a=clamped(kind,lo,hi)?[FLOOR,0]:lo[kind],b=hi[kind],p={description};
+  if(a[0]<NEW[kind]){
+    p.pack_format=a[0];
+    if(a[0]!==b[0]&&b[0]>=RANGE)p.supported_formats=[a[0],b[0]];
+  }
+  if(b[0]>=NEW[kind]){
+    p.min_format=a[1]?a:a[0];
+    p.max_format=b[0];
+  }
+  return {pack:p};
+}
+// 보여줄 안내의 이름을 돌려줍니다. 문구는 아래 T에 언어별로 있습니다.
+function notes(kind,lo,hi,isLatest){
+  const a=lo[kind][0],b=hi[kind][0],n=[];
+  if(clamped(kind,lo,hi))n.push('floor');
+  else if(a<RANGE&&a!==b)n.push('oldRange');
+  if(kind==='data'&&a<45&&b>=45)n.push('folders');
+  if(isLatest)n.push('latest');
+  return n;
+}
+// LOGIC-END
+const T={
+ko:{title:'팩 버전 계산기',intro:'지원할 마인크래프트 버전을 고르면 pack.mcmeta 파일을 만들어 드려요.',panel:'설정과 결과',kind:'팩 종류',data:'데이터팩',resource:'리소스팩',from:'가장 낮은 버전',to:'가장 높은 버전',desc:'팩 설명',sample:'나의 첫 팩',
+only:'최신 버전만',since:v=>v+'부터',copy:'복사하기',copied:'복사했어요',manual:'선택된 내용을 길게 눌러 복사하세요',table:k=>k+' 형식 번호표',hint:'층을 누르면 그 버전까지 범위가 넓어져요. 이미 고른 층을 누르면 그 층만 남아요.',
+source:'형식 번호는 Mojang 공식 서버 파일에서 가져왔어요(1.14 이후 정식 버전).',legal:'공식 마인크래프트 제품이 아니며 Mojang이나 Microsoft와 관련이 없습니다.',
+floor:'최신 게임은 최저 번호가 15(1.20)보다 작은 범위를 오류로 처리해서 15로 적었어요. 1.19.4 이하에서는 "호환되지 않음" 경고가 뜰 수 있어요.',
+oldRange:'1.20.1 이하 게임은 버전 범위를 읽지 못해요. pack_format에 적힌 번호와 다른 옛 버전에서는 "호환되지 않음" 경고가 뜰 수 있어요.',
+folders:'1.21부터 폴더 이름이 functions에서 function으로 바뀌었어요(advancements, recipes 등도 같아요). 두 이름의 폴더를 모두 넣어야 전부 작동해요.',
+latest:'새 마인크래프트 버전이 나오면 다시 만들어 주세요.'},
+en:{title:'Pack version calculator',intro:'Pick the Minecraft versions you want to support and get a ready-to-use pack.mcmeta file.',panel:'Settings and result',kind:'Pack type',data:'Data pack',resource:'Resource pack',from:'Oldest version',to:'Newest version',desc:'Pack description',sample:'My first pack',
+only:'Latest only',since:v=>v+'+',copy:'Copy',copied:'Copied',manual:'Press and hold the selected text to copy it',table:k=>k+' format numbers',hint:'Tap a layer to extend the range to that version. Tap a layer you already picked to keep only that one.',
+source:'Format numbers come from Mojang\u2019s official server files (full releases since 1.14).',legal:'Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.',
+floor:'Newer versions treat a range that starts below 15 (1.20) as an error, so this file starts at 15. Versions 1.19.4 and older may show an \u201cincompatible\u201d warning.',
+oldRange:'Versions 1.20.1 and older can\u2019t read version ranges. Those whose number differs from pack_format may show an \u201cincompatible\u201d warning.',
+folders:'Folder names changed in 1.21: functions became function, and advancements, recipes and others changed the same way. Include both sets of folders to support every version you picked.',
+latest:'Make a new file when a new Minecraft version comes out.'}};
+const $=i=>document.getElementById(i),KEY='pack-mcmeta-v1',ids=V.map(v=>v.id);
+const at=id=>V[ids.indexOf(id)];
+const first=(navigator.language||'').toLowerCase().startsWith('ko')?'ko':'en';
+let s={lang:first,kind:'data',from:'1.21',to:ids[0],desc:T[first].sample};
+const clean=x=>{const r={...s};if(x&&typeof x==='object'){
+  if(x.lang==='ko'||x.lang==='en')r.lang=x.lang;
+  if(x.kind==='data'||x.kind==='resource')r.kind=x.kind;
+  if(ids.includes(x.from))r.from=x.from;
+  if(ids.includes(x.to))r.to=x.to;
+  if(typeof x.desc==='string')r.desc=x.desc.slice(0,200);
+  if(ids.indexOf(r.from)<ids.indexOf(r.to))[r.from,r.to]=[r.to,r.from];}
+  return r;};
+const text=()=>JSON.stringify(build(s.kind,at(s.from),at(s.to),s.desc),null,2).replace(/\[\s+(\d+),\s+(\d+)\s+\]/g,'[$1, $2]');
+const color=id=>id.startsWith('1.21')?'#8f5a2e':id.startsWith('1.20')?'#6b6b6b':id.startsWith('1.')?'#3d3d46':'#3a7d1e';
+for(const i of['from','to'])$(i).innerHTML=ids.map(v=>`<option>${v}</option>`).join('');
+const P=[ids[0],'1.21','1.20.2'];
+$('presets').innerHTML=P.map((_,i)=>`<button type="button" id="p${i}"></button>`).join('');
+P.forEach((from,i)=>$('p'+i).addEventListener('click',()=>set({from,to:ids[0]})));
+function layers(){const L=[];for(const v of V){const f=v[s.kind].join('.'),l=L.at(-1);if(l&&l.f===f)l.v.push(v.id);else L.push({f,v:[v.id]});}return L;}
+function draw(){
+  const t=T[s.lang];document.documentElement.lang=s.lang;document.title=t.title;
+  for(const e of document.querySelectorAll('[data-t]'))e.textContent=t[e.dataset.t];
+  for(const e of document.querySelectorAll('[data-a]'))e.setAttribute('aria-label',t[e.dataset.a]);
+  for(const l of['ko','en'])$('l-'+l).setAttribute('aria-pressed',l===s.lang);
+  P.forEach((v,i)=>$('p'+i).textContent=i?t.since(v):t.only);
+  $('k-'+s.kind).checked=true;$('from').value=s.from;$('to').value=s.to;
+  if($('desc').value!==s.desc)$('desc').value=s.desc;
+  $('out').textContent=text();
+  $('notes').replaceChildren(...notes(s.kind,at(s.from),at(s.to),s.to===ids[0]).map(n=>Object.assign(document.createElement('li'),{textContent:t[n]})));
+  $('lh').textContent=t.table(t[s.kind]);
+  const hi=ids.indexOf(s.to),lo=ids.indexOf(s.from);
+  $('layers').innerHTML=layers().map(l=>{const n=ids.indexOf(l.v[0]),o=ids.indexOf(l.v.at(-1)),on=o>=hi&&n<=lo;
+    return `<button type="button" data-n="${n}" data-o="${o}" aria-pressed="${on}" style="--c:${color(l.v[0])}"><span class="num">${l.f.replace(/\.0$/,'')}</span><span>${l.v.length>1?l.v.at(-1)+' ~ '+l.v[0]:l.v[0]}</span></button>`}).join('');
+}
+function set(x){s=clean({...s,...x});draw();try{localStorage.setItem(KEY,JSON.stringify(s))}catch{}window.claude?.hot?.snapshot?.(()=>s);}
+// 설명을 직접 고치지 않았다면 예시 문구도 함께 바꿉니다
+for(const l of['ko','en'])$('l-'+l).addEventListener('click',()=>set({lang:l,desc:s.desc===T[s.lang].sample?T[l].sample:s.desc}));
+for(const k of['data','resource'])$('k-'+k).addEventListener('change',()=>set({kind:k}));
+for(const i of['from','to'])$(i).addEventListener('change',e=>set({[i]:e.target.value}));
+$('desc').addEventListener('input',e=>set({desc:e.target.value}));
+$('layers').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  const n=+b.dataset.n,o=+b.dataset.o,hi=ids.indexOf(s.to),lo=ids.indexOf(s.from);
+  if(o<hi)set({to:ids[n]});else if(n>lo)set({from:ids[o]});else set({from:ids[o],to:ids[n]});
+  $('layers').querySelector(`[data-n="${n}"]`)?.focus({preventScroll:true});});
+let timer;
+$('copy').addEventListener('click',async()=>{let m='copied';
+  try{await navigator.clipboard.writeText(text())}catch{const r=document.createRange();r.selectNodeContents($('out'));getSelection().removeAllRanges();getSelection().addRange(r);m='manual'}
+  $('copy').textContent=T[s.lang][m];clearTimeout(timer);timer=setTimeout(()=>$('copy').textContent=T[s.lang].copy,2500);});
+let saved;try{saved=JSON.parse(localStorage.getItem(KEY))}catch{}
+s=clean(saved);draw();
+window.claude?.hot?.ready?.(d=>{if(d&&d.kind){s=clean(d);draw()}});
+}
+</script>
+</body>
+</html>
