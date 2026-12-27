@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const page = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 const part = name => page.split(`// ${name}-START`)[1].split('\n').slice(1).join('\n').split(`// ${name}-END`)[0];
-const {V, build, notes} = new Function(`${part('DATA')}${part('LOGIC')}return {V,build,notes}`)();
+const {V, build, notes, check, covered} = new Function(`${part('DATA')}${part('LOGIC')}return {V,build,notes,check,covered}`)();
 const at = id => V.find(v => v.id === id);
 const make = (kind, from, to) => { const {description, ...rest} = build(kind, at(from), at(to), 'x').pack; return rest; };
 
@@ -25,6 +25,26 @@ assert.deepEqual(notes('resource', at('1.19'), at('1.20.2'), false), ['oldRange'
 const T = new Function(`${page.slice(page.indexOf('const T={'), page.indexOf('const $='))}return T`)();
 assert.deepEqual(Object.keys(T.en), Object.keys(T.ko));
 for (const [, key] of page.matchAll(/data-[ta]="(\w+)"/g)) assert.ok(T.en[key], key);
+assert.deepEqual(Object.keys(T.en.err), Object.keys(T.ko.err));
+
+// 파일 검사: 계산기가 만든 파일은 언제나 통과하고, 고른 버전을 모두 포함해야 함
+for (const kind of ['data', 'resource']) V.forEach((hi, i) => V.slice(i).forEach((lo, j) => {
+  const r = check(kind, JSON.stringify(build(kind, lo, hi, 'x')));
+  assert.deepEqual(r.errors, [], `${kind} ${lo.id} ~ ${hi.id}`);
+  // 범위를 읽지 못하는 옛 게임만 고른 경우와 최저 번호를 15로 올린 경우는 옛 버전이 빠짐
+  if (lo[kind][0] >= 15) assert.ok(V.slice(i, i + j + 1).every(v => covered(kind, r.range).includes(v.id)));
+}));
+const errors = (kind, pack) => check(kind, typeof pack === 'string' ? pack : JSON.stringify({pack: {description: 'x', ...pack}})).errors;
+assert.deepEqual(errors('data', '{"pack":{,}}'), [['json']]);
+assert.deepEqual(errors('data', '[]'), [['noPack']]);
+assert.deepEqual(errors('data', '{"pack":{"pack_format":48}}'), [['noDesc']]);
+assert.deepEqual(errors('data', {}), [['noFormat']]);
+assert.deepEqual(errors('data', {pack_format: '48'}), [['badNumber', 'pack_format']]);
+assert.deepEqual(errors('data', {pack_format: 129}), [['needMinMax', 129, 129]]);
+assert.deepEqual(errors('data', {pack_format: 48, min_format: 48, max_format: 129}), [['needSupported', 48, 129]]);
+assert.deepEqual(errors('data', {min_format: 88}), [['half', 'max_format']]);
+assert.deepEqual(errors('data', {pack_format: 5, supported_formats: [5, 129], min_format: 5, max_format: 129}), [['mainLow', 5]]);
+for (const r of [errors('data', '{'), errors('data', {}), errors('data', {min_format: 1})].flat()) assert.ok(T.ko.err[r[0]](...r.slice(1)));
 console.log('모두 통과');
 if (process.argv[2] === '--dump') { // 다른 검사기에 넘길 모든 조합
   const rows = [];
