@@ -22,7 +22,7 @@ assert.deepEqual(notes('data', at('1.20.6'), at('1.21'), false), ['folders']);
 assert.deepEqual(notes('data', at('1.16'), at('26.4.1'), true), ['floor', 'folders', 'latest']);
 assert.deepEqual(notes('resource', at('1.19'), at('1.20.2'), false), ['oldRange']);
 // 두 언어에 같은 문구가 모두 있는지 확인
-const T = new Function(`${page.slice(page.indexOf('const T={'), page.indexOf('const $='))}return T`)();
+const T = new Function(`${page.slice(page.indexOf('const span=v'), page.indexOf('const $='))}return T`)();
 assert.deepEqual(Object.keys(T.en), Object.keys(T.ko));
 for (const [, key] of page.matchAll(/data-[ta]="(\w+)"/g)) assert.ok(T.en[key], key);
 assert.deepEqual(Object.keys(T.en.err), Object.keys(T.ko.err));
@@ -41,10 +41,24 @@ assert.deepEqual(errors('data', '{"pack":{"pack_format":48}}'), [['noDesc']]);
 assert.deepEqual(errors('data', {}), [['noFormat']]);
 assert.deepEqual(errors('data', {pack_format: '48'}), [['badNumber', 'pack_format']]);
 assert.deepEqual(errors('data', {pack_format: 129}), [['needMinMax', 129, 129]]);
-assert.deepEqual(errors('data', {pack_format: 48, min_format: 48, max_format: 129}), [['needSupported', 48, 129]]);
+assert.deepEqual(errors('data', {pack_format: 48, min_format: 48, max_format: 129}), [['needSupported', 'supported_formats', 48, 129]]);
 assert.deepEqual(errors('data', {min_format: 88}), [['half', 'max_format']]);
 assert.deepEqual(errors('data', {pack_format: 5, supported_formats: [5, 129], min_format: 5, max_format: 129}), [['mainLow', 5]]);
 for (const r of [errors('data', '{'), errors('data', {}), errors('data', {min_format: 1})].flat()) assert.ok(T.ko.err[r[0]](...r.slice(1)));
+
+// overlays 검사
+const overlay = (...entries) => check('data', JSON.stringify({pack: {description: 'x', pack_format: 48, supported_formats: [48, 129], min_format: 48, max_format: 129}, overlays: {entries}}));
+const good = overlay({directory: 'old', formats: [48, 81], min_format: 48, max_format: 81}, {directory: 'new', formats: [88, 129], min_format: 88, max_format: 129});
+assert.deepEqual([good.errors, good.overlayErrors, good.overlays.map(o => o.dir)], [[], [], ['old', 'new']]);
+assert.equal(covered('data', good.overlays[0].range)[0], '1.21.8');
+// 옛 버전용 overlay가 하나라도 있으면 나머지에도 formats가 필요함
+assert.deepEqual(overlay({directory: 'old', formats: [48, 81]}, {directory: 'new', min_format: 88, max_format: 129}).overlayErrors, [['overlay', 'new', ['needSupported', 'formats', 88, 129]]]);
+assert.deepEqual(overlay({directory: 'new', min_format: 88, max_format: 129}).overlayErrors, []);
+assert.deepEqual(overlay({directory: '한글', formats: 48}).overlayErrors, [['overlay', '#1', ['overlayDir']]]);
+assert.deepEqual(overlay({formats: 200}).overlayErrors.map(e => e[2][0]), ['overlayDir', 'needMinMax']);
+assert.deepEqual(overlay({directory: 'a'}).overlayErrors, [['overlay', 'a', ['overlayEmpty']]]);
+assert.deepEqual(overlay('a').overlayErrors, [['overlayList']]);
+for (const lang of ['ko', 'en']) assert.match(T[lang].err.overlay('new', ['needSupported', 'formats', 88, 129]), /"new".*"formats": \[88, 129\]/);
 console.log('모두 통과');
 if (process.argv[2] === '--dump') { // 다른 검사기에 넘길 모든 조합
   const rows = [];

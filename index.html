@@ -44,7 +44,7 @@ select,input[type=text]{width:100%;min-height:46px;font:inherit;padding:6px 10px
 #copy{width:100%;background:var(--gold);color:#1d1d1d;border-color:#fff0b0 #8a6a00 #8a6a00 #fff0b0;font-size:17px;min-height:50px}
 textarea{width:100%;font:13px/1.6 ui-monospace,Menlo,Consolas,monospace;font-size:16px;padding:10px;background:var(--slot);color:var(--ink);border:3px solid;border-color:var(--lo) var(--hi) var(--hi) var(--lo);border-radius:0;resize:vertical}
 #notes,.list{margin:0;padding:0;list-style:none;display:grid;gap:8px;font-size:15px}
-#notes li,.list li{border:2px solid var(--lo);padding:8px 12px;background:var(--slot);overflow-wrap:anywhere}
+#notes li,.list li{white-space:pre-line;border:2px solid var(--lo);padding:8px 12px;background:var(--slot);overflow-wrap:anywhere}
 .list li.ok{background:light-dark(#dff2d3,#1f3d16);border-color:light-dark(#3f7a24,#6fb84f)}.list li.bad{background:light-dark(#fbe0da,#4a1d16);border-color:light-dark(#b3391f,#e0705a)}.list:empty{display:none}
 h2{font-size:22px;line-height:1.25;margin:0 0 4px}
 .hint{margin:0 0 12px;color:var(--soft);font-size:15px}
@@ -179,46 +179,73 @@ function notes(kind,lo,hi,isLatest){
   return n;
 }
 // 붙여넣은 pack.mcmeta를 최신 게임(26.4.1)과 같은 규칙으로 검사합니다.
-// errors에는 [문구 이름, ...값], range에는 지원 범위가 들어갑니다.
-function check(kind,text){
-  const E=[],obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x),int=Number.isInteger,done=range=>({errors:E,range:E.length?null:range});
-  let root;try{root=JSON.parse(text)}catch{E.push(['json']);return done()}
-  if(!obj(root)||!obj(root.pack)){E.push(['noPack']);return done()}
-  const p=root.pack,d=p.description,has=k=>p[k]!==undefined&&p[k]!==null;
-  if(!(typeof d==='string'||obj(d)||Array.isArray(d)&&d.length))E.push(['noDesc']);
+// 돌려주는 값: errors와 overlayErrors는 [문구 이름, ...값], range는 [최저, 최고] 번호, overlays는 {dir, range} 목록.
+const isObj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x),isInt=Number.isInteger;
+// pack 부분과 overlay 한 개에 함께 쓰는 규칙. field는 옛 범위 필드의 이름, all은 모든 overlay에 옛 범위가 필요한지 여부입니다.
+function readFormats(p,field,E){
+  const has=k=>p[k]!==undefined&&p[k]!==null;
   const version=(k,minor)=>{if(!has(k))return;const x=p[k];
-    if(int(x))return[x,minor];
-    if(Array.isArray(x)&&x.length&&x.every(int))return[x[0],x.length>1?x[1]:minor];
+    if(isInt(x))return[x,minor];
+    if(Array.isArray(x)&&x.length&&x.every(isInt))return[x[0],x.length>1?x[1]:minor];
     E.push(['badNumber',k]);};
-  const span=x=>{const r=int(x)?[x,x]:Array.isArray(x)&&x.length===2?x:obj(x)?[x.min_inclusive,x.max_inclusive]:[];
-    if(r.length===2&&r.every(int)&&r[0]<=r[1])return r;E.push(['badRange']);};
-  const min=version('min_format',0),max=version('max_format',Infinity),sup=has('supported_formats')?span(p.supported_formats):undefined;
-  let main;if(has('pack_format')){if(int(p.pack_format))main=p.pack_format;else E.push(['badNumber','pack_format'])}
-  if(E.some(e=>e[0].startsWith('bad')))return done();
-  const old=NEW[kind]-1;
+  const span=x=>{const r=isInt(x)?[x,x]:Array.isArray(x)&&x.length===2?x:isObj(x)?[x.min_inclusive,x.max_inclusive]:[];
+    if(r.length===2&&r.every(isInt)&&r[0]<=r[1])return r;E.push(['badRange',field]);};
+  return{min:version('min_format',0),max:version('max_format',Infinity),sup:has(field)?span(p[field]):undefined};
+}
+function judgeFormats({min,max,sup},main,field,old,isPack,all,E){
   // 15 미만 규칙은 1.21.9 이상만 검사하므로, 옛 버전만 지원하는 파일에는 적용하지 않습니다.
-  const mainIn=(a,b)=>{if(main===undefined)return;if(main<a||main>b)E.push(['mainOutside',main,a,b]);else if(main<FLOOR&&b>old)E.push(['mainLow',main])};
-  if(!min!==!max){E.push(['half',min?'max_format':'min_format']);return done()}
+  const mainIn=(a,b)=>{if(!isPack||main===undefined)return;if(main<a||main>b)E.push(['mainOutside',main,a,b]);else if(main<FLOOR&&b>old)E.push(['mainLow',main])};
+  const needMain=a=>{if(isPack&&main===undefined)E.push(['needMain',Math.max(FLOOR,a)])};
+  if(!min!==!max){E.push(['half',min?'max_format':'min_format']);return}
   if(min){
-    if(min[0]>max[0]||min[0]===max[0]&&min[1]>max[1]){E.push(['reversed']);return done()}
-    if(min[0]>old){if(sup)E.push(['extraSupported']);mainIn(min[0],max[0]);}
+    if(min[0]>max[0]||min[0]===max[0]&&min[1]>max[1]){E.push(['reversed']);return}
+    if(min[0]>old&&!all){if(sup)E.push(['extraSupported',field]);}
     else{
-      if(!sup)E.push(['needSupported',min[0],max[0]]);
-      else if(sup[0]!==min[0]||sup[1]!==max[0]&&sup[1]!==old)E.push(['mismatch',min[0],max[0]]);
-      if(main===undefined)E.push(['needMain',Math.max(FLOOR,min[0])]);else mainIn(min[0],max[0]);
+      if(!sup)E.push(['needSupported',field,min[0],max[0]]);
+      else if(sup[0]!==min[0]||sup[1]!==max[0]&&sup[1]!==old)E.push(['mismatch',field,min[0],max[0]]);
+      needMain(min[0]);
     }
-    return done([min,max]);
+    mainIn(min[0],max[0]);
+    return[min,max];
   }
   if(sup){
     if(sup[1]>old)E.push(['needMinMax',sup[0],sup[1]]);
-    if(main===undefined)E.push(['needMain',Math.max(FLOOR,sup[0])]);else mainIn(sup[0],sup[1]);
-    return done([[sup[0],0],[sup[1],0]]);
+    needMain(sup[0]);mainIn(sup[0],sup[1]);
+    return[[sup[0],0],[sup[1],0]];
   }
   if(main===undefined)E.push(['noFormat']);else if(main>old)E.push(['needMinMax',main,main]);
-  return done([[main,0],[main,0]]);
+  return[[main,0],[main,0]];
+}
+function checkOverlays(kind,section){
+  const E=[],old=NEW[kind]-1,list=isObj(section)?section.entries:undefined;
+  if(!Array.isArray(list)||!list.every(isObj))return{errors:[['overlayList']],entries:[]};
+  const read=list.map((o,i)=>{const e=[],ok=typeof o.directory==='string'&&/^[-_a-zA-Z0-9.]+$/.test(o.directory),f=readFormats(o,'formats',e);
+    return{name:ok?o.directory:'#'+(i+1),f,e,ok};});
+  // 하나라도 옛 버전용이면 게임은 모든 overlay에 formats를 요구합니다.
+  const all=Math.min(...read.map(({f})=>Math.min(f.min?f.min[0]:Infinity,f.sup?f.sup[0]:Infinity)))<=old;
+  const entries=[];
+  for(const{name,f,e,ok}of read){
+    if(!e.length){if(!f.min&&!f.max&&!f.sup)e.push(['overlayEmpty']);else{const range=judgeFormats(f,undefined,'formats',old,false,all,e);if(!e.length&&ok)entries.push({dir:name,range});}}
+    if(!ok)e.unshift(['overlayDir']);
+    E.push(...e.map(x=>['overlay',name,x]));
+  }
+  return{errors:E,entries};
+}
+function check(kind,text){
+  const E=[],done=range=>({errors:E,range:E.length?null:range,overlayErrors:[],overlays:[]});
+  let root;try{root=JSON.parse(text)}catch{E.push(['json']);return done()}
+  if(!isObj(root)||!isObj(root.pack)){E.push(['noPack']);return done()}
+  const p=root.pack,d=p.description,F='supported_formats';
+  if(!(typeof d==='string'||isObj(d)||Array.isArray(d)&&d.length))E.push(['noDesc']);
+  const f=readFormats(p,F,E);
+  let main;if(p.pack_format!==undefined&&p.pack_format!==null){if(isInt(p.pack_format))main=p.pack_format;else E.push(['badNumber','pack_format'])}
+  const r=done(E.some(e=>e[0].startsWith('bad'))?undefined:judgeFormats(f,main,F,NEW[kind]-1,true,false,E));
+  if('overlays'in root){const o=checkOverlays(kind,root.overlays);r.overlayErrors=o.errors;r.overlays=o.entries;}
+  return r;
 }
 const covered=(kind,[a,b])=>V.filter(v=>{const x=v[kind],c=(m,n)=>m[0]-n[0]||m[1]-n[1];return c(x,a)>=0&&c(x,b)<=0}).map(v=>v.id);
 // LOGIC-END
+const span=v=>v.length>1?v.at(-1)+' ~ '+v[0]:v[0];
 const T={
 ko:{title:'팩 버전 계산기',intro:'지원할 마인크래프트 버전을 고르면 pack.mcmeta 파일을 만들어 드려요.',panel:'설정과 결과',kind:'팩 종류',data:'데이터팩',resource:'리소스팩',from:'가장 낮은 버전',to:'가장 높은 버전',desc:'팩 설명',sample:'나의 첫 팩',
 only:'최신 버전만',since:v=>v+'부터',copy:'복사하기',copied:'복사했어요',manual:'선택된 내용을 길게 눌러 복사하세요',table:k=>k+' 형식 번호표',hint:'층을 누르면 그 버전까지 범위가 넓어져요. 이미 고른 층을 누르면 그 층만 남아요.',
@@ -228,10 +255,10 @@ oldRange:'1.20.1 이하 게임은 버전 범위를 읽지 못해요. pack_format
 folders:'1.21부터 폴더 이름이 functions에서 function으로 바뀌었어요(advancements, recipes 등도 같아요). 두 이름의 폴더를 모두 넣어야 전부 작동해요.',
 latest:'새 마인크래프트 버전이 나오면 다시 만들어 주세요.',
 checkTitle:'이미 만든 파일 검사하기',checkHint:'pack.mcmeta 내용을 붙여넣으면 틀린 곳을 알려드려요.',
-good:(k,v)=>k+' 파일로 문제없어요. '+(v.length?'지원 버전: '+(v.length>1?v.at(-1)+' ~ '+v[0]:v[0]):'다만 이 번호를 쓰는 정식 버전은 없어요.'),overlays:'overlays 부분은 검사하지 않았어요.',fix:'위에서 버전을 고르면 올바른 파일을 새로 만들 수 있어요.',
+good:(k,v)=>k+' 파일로 문제없어요. '+(v.length?'지원 버전: '+span(v):'다만 이 번호를 쓰는 정식 버전은 없어요.'),overlayGood:'overlays도 문제없어요. 폴더별로 쓰이는 버전이에요.',overlayNote:'overlays에 틀린 곳이 있으면 게임이 overlay를 적용하지 않을 수 있어요.',none:'정식 버전 없음',fix:'위에서 버전을 고르면 올바른 파일을 새로 만들 수 있어요.',
 err:{json:()=>'JSON 문법이 틀렸어요. 쉼표, 따옴표, 괄호가 빠지거나 남지 않았는지 확인하세요.',noPack:()=>'가장 바깥에 "pack": { } 부분이 없어요.',noDesc:()=>'description(팩 설명)이 없거나 형식이 틀렸어요.',
-badNumber:k=>k+'에는 정수를 적어야 해요.',badRange:()=>'supported_formats는 [작은 번호, 큰 번호]처럼 적어야 해요.',half:k=>k+'이 빠졌어요. min_format과 max_format은 함께 적어야 해요.',reversed:()=>'min_format이 max_format보다 커요.',
-extraSupported:()=>'이 버전 범위에서는 supported_formats를 쓰지 않아요. 그 줄을 지우세요.',needSupported:(a,b)=>`옛 버전도 읽을 수 있게 "supported_formats": [${a}, ${b}]를 추가하세요.`,mismatch:(a,b)=>`supported_formats가 min_format, max_format과 달라요. [${a}, ${b}]로 맞추세요.`,
+badNumber:k=>k+'에는 정수를 적어야 해요.',badRange:f=>f+'는 [작은 번호, 큰 번호]처럼 적어야 해요.',overlay:(n,x)=>`overlay "${n}": `+T.ko.err[x[0]](...x.slice(1)),overlayList:()=>'overlays 안에는 "entries": [ ] 목록이 있어야 하고, 목록에는 { }로 묶은 항목만 넣어야 해요.',overlayDir:()=>'directory(폴더 이름)가 없거나 쓸 수 없는 글자가 있어요. 영어, 숫자, 점(.), -, _만 쓰세요.',overlayEmpty:()=>'지원 버전이 없어서 게임이 이 overlay를 무시해요.',half:k=>k+'이 빠졌어요. min_format과 max_format은 함께 적어야 해요.',reversed:()=>'min_format이 max_format보다 커요.',
+extraSupported:f=>`이 버전 범위에서는 ${f}를 쓰지 않아요. 그 줄을 지우세요.`,needSupported:(f,a,b)=>`옛 버전도 읽을 수 있게 "${f}": [${a}, ${b}]를 추가하세요.`,mismatch:(f,a,b)=>`${f}가 min_format, max_format과 달라요. [${a}, ${b}]로 맞추세요.`,
 needMain:n=>`옛 버전도 읽을 수 있게 "pack_format": ${n}을 추가하세요.`,mainOutside:(m,a,b)=>`pack_format ${m}이 지원 범위 ${a} ~ ${b} 밖에 있어요.`,mainLow:m=>`여러 버전을 지원하는 파일은 pack_format이 15 이상이어야 해요. 지금은 ${m}이에요.`,
 needMinMax:(a,b)=>`새 버전용 번호라서 "min_format": ${a}, "max_format": ${b}도 적어야 해요.`,noFormat:()=>'형식 번호가 하나도 없어요.'}},
 en:{title:'Pack version calculator',intro:'Pick the Minecraft versions you want to support and get a ready-to-use pack.mcmeta file.',panel:'Settings and result',kind:'Pack type',data:'Data pack',resource:'Resource pack',from:'Oldest version',to:'Newest version',desc:'Pack description',sample:'My first pack',
@@ -242,10 +269,10 @@ oldRange:'Versions 1.20.1 and older can\u2019t read version ranges. Those whose 
 folders:'Folder names changed in 1.21: functions became function, and advancements, recipes and others changed the same way. Include both sets of folders to support every version you picked.',
 latest:'Make a new file when a new Minecraft version comes out.',
 checkTitle:'Check a file you already have',checkHint:'Paste your pack.mcmeta to see what is wrong with it.',
-good:(k,v)=>'No problems found for a '+k.toLowerCase()+'. '+(v.length?'Supported versions: '+(v.length>1?v.at(-1)+' ~ '+v[0]:v[0]):'However, no full release uses this number.'),overlays:'The overlays section was not checked.',fix:'Pick your versions above to make a correct file.',
+good:(k,v)=>'No problems found for a '+k.toLowerCase()+'. '+(v.length?'Supported versions: '+span(v):'However, no full release uses this number.'),overlayGood:'The overlays look fine too. Each folder is used in these versions.',overlayNote:'If anything in overlays is wrong, the game may not apply your overlays.',none:'no full release',fix:'Pick your versions above to make a correct file.',
 err:{json:()=>'This is not valid JSON. Look for missing or extra commas, quotes and brackets.',noPack:()=>'The outer "pack": { } section is missing.',noDesc:()=>'description is missing or has the wrong form.',
-badNumber:k=>k+' must be a whole number.',badRange:()=>'supported_formats must look like [lowest, highest].',half:k=>k+' is missing. min_format and max_format must be used together.',reversed:()=>'min_format is greater than max_format.',
-extraSupported:()=>'supported_formats is not used for this version range. Remove that line.',needSupported:(a,b)=>`Add "supported_formats": [${a}, ${b}] so older versions can read the file.`,mismatch:(a,b)=>`supported_formats does not match min_format and max_format. Change it to [${a}, ${b}].`,
+badNumber:k=>k+' must be a whole number.',badRange:f=>f+' must look like [lowest, highest].',overlay:(n,x)=>`Overlay "${n}": `+T.en.err[x[0]](...x.slice(1)),overlayList:()=>'overlays must contain an "entries": [ ] list, and every item in it must be a { } object.',overlayDir:()=>'directory is missing or has characters that are not allowed. Use only English letters, digits, dots, - and _.',overlayEmpty:()=>'It has no supported versions, so the game ignores this overlay.',half:k=>k+' is missing. min_format and max_format must be used together.',reversed:()=>'min_format is greater than max_format.',
+extraSupported:f=>`${f} is not used for this version range. Remove that line.`,needSupported:(f,a,b)=>`Add "${f}": [${a}, ${b}] so older versions can read the file.`,mismatch:(f,a,b)=>`${f} does not match min_format and max_format. Change it to [${a}, ${b}].`,
 needMain:n=>`Add "pack_format": ${n} so older versions can read the file.`,mainOutside:(m,a,b)=>`pack_format ${m} is outside the supported range ${a} ~ ${b}.`,mainLow:m=>`A file for several versions needs a pack_format of 15 or higher. It is ${m} now.`,
 needMinMax:(a,b)=>`This number is for newer versions, so add "min_format": ${a} and "max_format": ${b} too.`,noFormat:()=>'There is no format number at all.'}}};
 const $=i=>document.getElementById(i),KEY='pack-mcmeta-v1',ids=V.map(v=>v.id);
@@ -287,8 +314,11 @@ function judge(){
   const t=T[s.lang],out=[];if($('paste').value!==s.paste)$('paste').value=s.paste;
   if(s.paste.trim()){const r=check(s.kind,s.paste);
     if(r.range)out.push(['ok',t.good(t[s.kind],covered(s.kind,r.range))]);
-    else out.push(...r.errors.map(([k,...a])=>['bad',t.err[k](...a)]),['',t.fix]);
-    try{if(JSON.parse(s.paste)?.overlays)out.push(['',t.overlays])}catch{}}
+    const say=([k,...a])=>['bad',t.err[k](...a)];
+    out.push(...r.errors.map(say));
+    if(r.overlayErrors.length)out.push(...r.overlayErrors.map(say),['',t.overlayNote]);
+    else if(r.overlays.length)out.push(['ok',t.overlayGood+r.overlays.map(o=>`\n${o.dir}: ${span(covered(s.kind,o.range))||t.none}`).join('')]);
+    if(r.errors.length)out.push(['',t.fix]);}
   $('verdict').replaceChildren(...out.map(([c,x])=>Object.assign(document.createElement('li'),{className:c,textContent:x})));
 }
 function set(x){s=clean({...s,...x});draw();try{localStorage.setItem(KEY,JSON.stringify(s))}catch{}window.claude?.hot?.snapshot?.(()=>s);}
