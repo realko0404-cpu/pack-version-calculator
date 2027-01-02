@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const page = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 const part = name => page.split(`// ${name}-START`)[1].split('\n').slice(1).join('\n').split(`// ${name}-END`)[0];
-const {V, build, notes, check, covered} = new Function(`${part('DATA')}${part('LOGIC')}return {V,build,notes,check,covered}`)();
+const {V, build, notes, check, covered, repair} = new Function(`${part('DATA')}${part('LOGIC')}return {V,build,notes,check,covered,repair}`)();
 const at = id => V.find(v => v.id === id);
 const make = (kind, from, to) => { const {description, ...rest} = build(kind, at(from), at(to), 'x').pack; return rest; };
 
@@ -59,6 +59,19 @@ assert.deepEqual(overlay({formats: 200}).overlayErrors.map(e => e[2][0]), ['over
 assert.deepEqual(overlay({directory: 'a'}).overlayErrors, [['overlay', 'a', ['overlayEmpty']]]);
 assert.deepEqual(overlay('a').overlayErrors, [['overlayList']]);
 for (const lang of ['ko', 'en']) assert.match(T[lang].err.overlay('new', ['needSupported', 'formats', 88, 129]), /"new".*"formats": \[88, 129\]/);
+
+// 고친 파일
+const fix = (pack, more) => { const r = repair('data', JSON.stringify({pack, ...more}), '설명'); return r && JSON.parse(r); };
+assert.deepEqual(fix({description: 'x', pack_format: 48, min_format: 48, max_format: 129}).pack, {description: 'x', pack_format: 48, supported_formats: [48, 129], min_format: 48, max_format: 129});
+assert.deepEqual(fix({pack_format: '129'}).pack, {description: '설명', pack_format: 129, min_format: 129, max_format: 129});
+assert.deepEqual(fix({description: 'x', pack_format: 12, supported_formats: [81, 48]}).pack, {description: 'x', pack_format: 48, supported_formats: [48, 81]});
+// 적어 둔 범위와 다른 내용은 그대로 둠
+assert.deepEqual(fix({description: 'x', pack_format: 5, supported_formats: [5, 129], min_format: 5, max_format: 129, id: 'keep'}, {filter: {block: []}}), {pack: {description: 'x', pack_format: 15, supported_formats: [5, 129], min_format: 5, max_format: 129, id: 'keep'}, filter: {block: []}});
+// 짐작해야 하면 고치지 않음
+assert.equal(fix({description: 'x', min_format: 88}), null);
+assert.equal(fix({description: 'x'}), null);
+assert.equal(repair('data', '{', ''), null);
+assert.deepEqual(fix({description: 'x', pack_format: 48}, {overlays: {entries: [{directory: 'a', formats: [48, 81]}, {directory: 'b', min_format: 88, max_format: 129}]}}).overlays.entries[1], {directory: 'b', formats: [88, 129], min_format: 88, max_format: 129});
 console.log('모두 통과');
 if (process.argv[2] === '--dump') { // 다른 검사기에 넘길 모든 조합
   const rows = [];
